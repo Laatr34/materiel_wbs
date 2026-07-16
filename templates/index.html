@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RoboStock — Inventaire de matériel robotique</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<!-- ==================== EN-TÊTE ==================== -->
+<header class="topbar">
+  <div class="topbar__brand">
+    <span class="topbar__mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="26" height="26">
+        <rect x="4" y="4" width="24" height="24" rx="6" fill="none" stroke="currentColor" stroke-width="2"/>
+        <circle cx="16" cy="16" r="4" fill="currentColor"/>
+        <line x1="16" y1="4" x2="16" y2="9" stroke="currentColor" stroke-width="2"/>
+        <line x1="16" y1="23" x2="16" y2="28" stroke="currentColor" stroke-width="2"/>
+      </svg>
+    </span>
+    <div>
+      <h1 class="topbar__title">RoboStock</h1>
+      <p class="topbar__subtitle">Inventaire de matériel robotique</p>
+    </div>
+  </div>
+
+  <div class="topbar__search">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+    </svg>
+    <input type="search" id="searchInput" placeholder="Rechercher par nom, référence, type…" autocomplete="off">
+  </div>
+
+  <div class="topbar__actions">
+    <select id="typeFilter" class="select-filter" aria-label="Filtrer par type">
+      <option value="">Tous les types</option>
+    </select>
+    <button class="btn btn--ghost" id="exportExcelBtn" title="Exporter en Excel">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      Excel
+    </button>
+    <button class="btn btn--ghost" id="exportPdfBtn" title="Exporter en PDF">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      PDF
+    </button>
+    <button class="btn btn--primary" id="addBtn">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Ajouter un matériel
+    </button>
+  </div>
+</header>
+
+<!-- ==================== CONTENU PRINCIPAL ==================== -->
+<main class="main">
+  <div class="main__statusbar">
+    <span id="countLabel">Chargement de l'inventaire…</span>
+  </div>
+
+  <div id="grid" class="grid" aria-live="polite"></div>
+
+  <div id="emptyState" class="empty-state" hidden>
+    <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+    </svg>
+    <h2>Aucun matériel enregistré</h2>
+    <p>Commencez par ajouter un premier élément à votre inventaire robotique.</p>
+    <button class="btn btn--primary" id="emptyAddBtn">Ajouter un matériel</button>
+  </div>
+</main>
+
+<!-- ==================== MODALE FORMULAIRE ==================== -->
+<div class="modal-overlay" id="modalOverlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal__header">
+      <h2 id="modalTitle">Ajouter un matériel</h2>
+      <button class="modal__close" id="modalClose" aria-label="Fermer">&times;</button>
+    </div>
+
+    <form id="materielForm" class="form" novalidate>
+      <input type="hidden" id="materielId" value="">
+
+      <!-- Référence : valeur par défaut modifiable -->
+      <div class="field field--reference">
+        <label for="reference">Référence</label>
+        <input type="text" id="reference" name="reference" class="input input--reference" placeholder="Ex. ROB-001" autocomplete="off">
+        <p class="field__hint">Suggestion modifiable : saisissez votre propre référence si besoin.</p>
+      </div>
+
+      <!-- Nom + Type alignés horizontalement -->
+      <div class="field-row">
+        <div class="field field--nom">
+          <label for="nom">Nom <span class="required">*</span></label>
+          <input type="text" id="nom" name="nom" class="input input--soft" placeholder="Ex. Bras robotisé UR5e" maxlength="150" required>
+        </div>
+        <div class="field field--type">
+          <label for="type">Type <span class="required">*</span></label>
+          <input type="text" id="type" name="type" class="input input--accent" placeholder="Ex. Bras manipulateur" list="typeSuggestions" maxlength="100" required>
+          <datalist id="typeSuggestions"></datalist>
+        </div>
+      </div>
+
+      <!-- Quantité -->
+      <div class="field-row">
+        <div class="field field--quantite">
+          <label for="quantite">Quantité</label>
+          <input type="number" id="quantite" name="quantite" class="input input--soft" placeholder="0" min="0" step="1" value="0">
+          <p class="field__hint">Nombre d'unités disponibles (entier positif).</p>
+        </div>
+      </div>
+
+      <!-- Image + Description côte à côte -->
+      <div class="field-row field-row--bottom">
+        <div class="field field--image">
+          <label>Image</label>
+          <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Ajouter une image">
+            <img id="imagePreview" class="dropzone__preview" hidden alt="Aperçu de l'image">
+            <div class="dropzone__placeholder" id="dropzonePlaceholder">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+              <span>Cliquer ou glisser une image ici</span>
+            </div>
+            <input type="file" id="imageInput" name="image" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" hidden>
+          </div>
+          <div class="field field--image-url">
+            <label for="imageUrlInput">URL de l'image</label>
+            <input type="url" id="imageUrlInput" name="image_url" class="input input--soft" placeholder="https://exemple.com/image.jpg" autocomplete="off">
+            <p class="field__hint">Collez une URL d'image externe ou utilisez le dépôt de fichier ci-dessus.</p>
+          </div>
+          <button type="button" class="link-btn" id="removeImageBtn" hidden>Retirer l'image</button>
+        </div>
+        <div class="field field--description">
+          <label for="description">Description</label>
+          <textarea id="description" name="description" class="input input--soft input--textarea" placeholder="Caractéristiques techniques, état, emplacement…" maxlength="5000"></textarea>
+        </div>
+      </div>
+
+      <div class="form__errors" id="formErrors" hidden></div>
+
+      <div class="form__actions">
+        <button type="button" class="btn btn--ghost" id="cancelBtn">Annuler</button>
+        <button type="submit" class="btn btn--primary" id="submitBtn">Enregistrer</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ==================== MODALE DÉTAILS ==================== -->
+<div class="modal-overlay" id="detailOverlay" hidden>
+  <div class="modal modal--detail" role="dialog" aria-modal="true">
+    <button class="modal__close" id="detailClose" aria-label="Fermer">&times;</button>
+    <div id="detailContent" class="detail"></div>
+  </div>
+</div>
+
+<!-- ==================== MODALE CONFIRMATION SUPPRESSION ==================== -->
+<div class="modal-overlay" id="confirmOverlay" hidden>
+  <div class="modal modal--confirm" role="alertdialog" aria-modal="true">
+    <h2>Supprimer ce matériel ?</h2>
+    <p>Cette action supprimera l'entrée de l'inventaire. L'image associée sera archivée, pas supprimée définitivement.</p>
+    <div class="form__actions">
+      <button class="btn btn--ghost" id="confirmCancel">Annuler</button>
+      <button class="btn btn--danger" id="confirmDelete">Supprimer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== TOASTS ==================== -->
+<div id="toastContainer" class="toast-container" aria-live="assertive"></div>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
